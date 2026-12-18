@@ -36,6 +36,6 @@ jobs:
         node --test src/test/js/*.test.cjs
       port: 8080
       ready_path: /app/edm-validator/
-      app_purl: 'pkg:maven/eu.neverblink.jelly/jelly-jena@'
+      app_purl: 'pkg:maven/org.apache.jena/jena-shacl@'
       audit_digest: ${{ inputs.digest || '' }}
       registry_only: true
