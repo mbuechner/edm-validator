@@ -13,7 +13,7 @@
     "test:browser": "npm run build && node --test src/test/js/graph-browser.test.cjs"
   },
   "dependencies": {
-    "3d-force-graph": "1.80.2",
+    "3d-force-graph": "1.80.3",
     "bootstrap": "5.3.9",
     "oxigraph": "0.5.13",
     "prismjs": "1.30.0",
@@ -23,6 +23,6 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "jsdom": "31.0.1",
-    "puppeteer-core": "25.18.1"
+    "puppeteer-core": "25.19.0"
   }
 }
