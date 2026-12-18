@@ -13,7 +13,7 @@ RUN if [ -n "$SOURCE_DATE_EPOCH" ]; then \
     fi \
     && mvn -B -ntp -DskipTests verify "$@"
 
-FROM amazoncorretto:25@sha256:8ec3b667c8b2087609495965370a297826db5b3dd8c9a56e3025687780fb1c71
+FROM amazoncorretto:25@sha256:84b86f379f8e04caf7b1ddc5326411f5eac161dbcdd2b547de7023902be7f5a5
 
 ENV APP_BASE_PATH=/app/edm-validator \
     JAVA_OPTS=""
