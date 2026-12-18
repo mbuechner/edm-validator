@@ -23,6 +23,6 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "jsdom": "31.0.1",
-    "puppeteer-core": "25.18.1"
+    "puppeteer-core": "26.3.0"
   }
 }
