@@ -1,4 +1,4 @@
-FROM maven:3-amazoncorretto-25 AS build
+FROM maven:3-amazoncorretto-25@sha256:e2d94dc62db4617a16bef9253221b275b4d80666ec631562ead0e6ef9f7f9aed AS build
 
 ARG SOURCE_DATE_EPOCH
 
@@ -13,7 +13,7 @@ RUN if [ -n "$SOURCE_DATE_EPOCH" ]; then \
     fi \
     && mvn -B -ntp -DskipTests verify "$@"
 
-FROM amazoncorretto:25
+FROM amazoncorretto:25@sha256:8ec3b667c8b2087609495965370a297826db5b3dd8c9a56e3025687780fb1c71
 
 ENV APP_BASE_PATH=/app/edm-validator \
     JAVA_OPTS=""
@@ -24,6 +24,9 @@ COPY --from=build /workspace/target/edm-validator.jar ./
 COPY --from=build /workspace/target/classes/META-INF/sbom/application.cdx.json ./edm-validator-sbom.json
 
 USER 10001:10001
+
+# Embedded Tomcat needs a writable temporary directory with --read-only.
+VOLUME ["/tmp"]
 
 EXPOSE 8080
 
