@@ -13,9 +13,9 @@
     "test:browser": "npm run build && node --test src/test/js/graph-browser.test.cjs"
   },
   "dependencies": {
-    "3d-force-graph": "1.80.2",
+    "3d-force-graph": "1.80.3",
     "bootstrap": "5.3.9",
-    "oxigraph": "0.5.13",
+    "oxigraph": "0.5.14",
     "prismjs": "1.30.0",
     "saxes": "6.0.0",
     "three": "0.187.0"
