@@ -29,6 +29,8 @@ jobs:
       context: .
       test_command: |
         builder=$(awk '/^FROM / {print $2; exit}' Dockerfile)
+        # The host-side license tests create temporary directories here.
+        mkdir -p target
         docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -w /workspace "$builder" mvn -B -ntp verify
         export PATH="$PWD/target/node:$PATH"
         node --test src/test/js/*.test.cjs
