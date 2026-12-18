@@ -121,40 +121,86 @@ Die Anwendung läuft mit UID und GID `10001` auf Port `8080`. Mit
 `JAVA_OPTS` lassen sich JVM-Optionen setzen. Argumente nach dem Image-Namen
 werden an Spring Boot weitergegeben.
 
-Container aus GitHub Container Registry starten:
+Der freigegebene GHCR-Tag ist `verified`. Die bisherigen Tags `latest`
+und `tagged` am alten Paket werden nicht mehr aktualisiert.
 
 ```bash
-docker run --rm -p 8080:8080 ghcr.io/mbuechner/edm-validator:latest
+docker run --rm -p 8080:8080 ghcr.io/mbuechner/edm-validator/edm-validator:verified
 ```
 
 ## CI und Container-Veröffentlichung
 
-Die [Maven-CI](.github/workflows/maven.yml) prüft Pushes auf `main` und Pull
-Requests mit Corretto 25 und `mvn verify`.
+[Digestwerk](.github/workflows/edm-validator.yml) prüft in `edm-validator / checks`
+die Digests der Basisimages, `mvn -B -ntp verify` mit Corretto 25 und danach die JS-Tests
+mit dem von Maven installierten Node. Der [SPARQL-Worker-Test](src/test/js/sparql-worker-runtime.test.cjs)
+lädt das Oxigraph-WASM-Modul und führt Abfragen aus. Der Worker läuft im Browser.
+Der einzige Dienst antwortet auf Port 8080 unter `/app/edm-validator/`
+mit HTTP 200. Tomcat braucht ein beschreibbares `/tmp`.
 
-- **Release.** Ein stabiles Release startet den
-  [Container-Workflow](.github/workflows/docker-publish.yml) auf `main`.
-  Der Build nimmt Quellcode und Dockerfile aus dem Git-Tag. Für den
-  automatischen Start muss der getaggte Stand den Workflow enthalten.
-- **Täglich um 08:17 Uhr (Europe/Berlin).** Ein geänderter Release-Commit,
-  ein neuer Basisimage-Digest für `linux/amd64` oder ein fehlender Versionstag
-  löst einen Build aus. Sonst läuft der CVE-Scan auf dem vorhandenen Digest.
-- **Manuell.** Unter **Actions → Container veröffentlichen** auf `main`
-  starten. `release_tag` wählt ein veröffentlichtes stabiles Release.
+Nach erfolgreichen Tests auf `main` veröffentlicht Digestwerk `edm-validator-<Commit>`
+und baut den Git-Tag im Kontext `.` für `linux/amd64`. Auch README-Änderungen
+zählen als neuer Stand. Täglich um 08:17 Uhr Berliner Zeit wird der vorhandene
+Kandidat neu gescannt. Syft muss Jena SHACL und RPMs in CycloneDX finden.
+Trivy sperrt CRITICAL sowie HIGH mit Fix. Erst nach HTTP-Probe, Signatur
+und Prüfung von Image und SBOM per Cosign wechselt `verified`.
 
-Der Workflow prüft den HTTP-Start, scannt Image und vorhandene SBOM und
-signiert den Digest vor der Veröffentlichung in GHCR. Behebbare High- und
-Critical-CVEs blockieren die Veröffentlichung.
+### Nachweise vom 18. Dezember 2026
 
-GitHubs neuestes stabiles Release erhält den Versionstag, `latest` und
-`tagged`. Die optionale Repository-Variable `CONTAINER_RELEASE_TAG` legt
-stattdessen ein anderes stabiles Release für die Pflege und die Aliase fest.
-Weitere Releases erhalten ihren Versionstag. Java und OS werden unter
-demselben Tag aktualisiert. App- und Maven-Änderungen brauchen ein neues Release.
+- [Build](https://github.com/mbuechner/edm-validator/actions/runs/50251131837)
+  und [Rescan ohne Build](https://github.com/mbuechner/edm-validator/actions/runs/50251711094)
+  meldeten jeweils 45 behebbare HIGH-Schwachstellen auf
+  `sha256:6ed571149f417529482f0e05d03a85507ebba9c30b799309217a1ddb30ffd361`.
+  [Ein einziges Issue](https://github.com/mbuechner/edm-validator/issues/9) blieb beim Rescan unverändert.
+- [Nur Corretto geändert](https://github.com/mbuechner/edm-validator/pull/10),
+  [ein Build](https://github.com/mbuechner/edm-validator/actions/runs/50251929652)
+  auf `sha256:39c1e5dc902c55974293d799b4492ccce9259ba9152aa1ff46aa98deba622dce`. Der
+  [erneute Scan](https://github.com/mbuechner/edm-validator/actions/runs/50252574182)
+  bestätigte null Funde ohne Build und ohne Tagwechsel.
+- [Jelly-Jena 4.0.1 → 4.0.2](https://github.com/mbuechner/edm-validator/pull/11)
+  → [Git-Release](https://github.com/mbuechner/edm-validator/releases/tag/edm-validator-9d68fea10495d37565f1c3b5c9ab486f0f0e4421)
+  → [GHCR und Prüfberichte](https://github.com/mbuechner/edm-validator/actions/runs/50252613162).
+  Der bereits laufende Workflow wählte den neuesten Stand von `main`.
+  Der [Folgelauf](https://github.com/mbuechner/edm-validator/actions/runs/50253193733)
+  nutzte denselben Digest. Im neuen Inventar änderten sich nur Seriennummer
+  und Zeitstempel. Signierte SBOM und Image wurden unabhängig geprüft
+  (117 Maven-Pakete, 144 RPMs, keine Trivy-Funde).
 
-`CONTAINER_HTTP_PATH` überschreibt den Starttest-Pfad `/app/edm-validator/`.
-Ein bestehendes GHCR-Paket braucht unter **Manage Actions access**
-Schreibzugriff für dieses Repository.
+```bash
+digest=sha256:3d26672b73f1987edb9d7a71493ea9840e56fda1c0cb639a5c7ffc41b529b67f
+image=ghcr.io/mbuechner/edm-validator/edm-validator@$digest
+gh workflow run edm-validator.yml -f digest="$digest"  # historisch, nur Scan
+# Actions-Artefakt mit 30 Tagen Aufbewahrung
+gh run download 50252613162 -n evidence-edm-validator-1 -D evidence
+identity=(--certificate-identity https://github.com/mbuechner/digestwerk/.github/workflows/delivery.yml@56b281c21174a277294ab227e365f2c596605792
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          --certificate-github-workflow-repository mbuechner/edm-validator)
+cosign verify "${identity[@]}" "$image"
+cosign verify-attestation "${identity[@]}" --type cyclonedx "$image" |
+  jq -se --arg sha "${digest#sha256:}" 'any(.. | objects | .payload? | strings | @base64d | fromjson;
+    any(.subject[]; .digest.sha256 == $sha) and
+    any(.predicate.components[]; .purl == "pkg:maven/jelly-jena/jelly-jena@4.0.2") and
+    any(.predicate.components[]; (.purl // "") | startswith("pkg:rpm/")))'
+```
+
+**Lokale Rollback-Probe** mit Podman, regctl 0.12 und einem Checkout der
+oben genannten Digestwerk-SHA in `../digestwerk` nach `mvn verify` ausführen.
+
+```bash
+PYTHONPATH=../digestwerk python3 .github/edm-pods.py
+```
+
+Mit dem lokal gebauten Patch-JAR erzeugten drei simulierte HIGH-Sperren eine Meldung im Testadapter.
+Der lokale Registry-Tag `rolling` blieb auf `sha256:01f53c628c3bec57930d72e4bbd2687eba52e268ab373b64a49b89954fad1d0e`.
+Nach einer absichtlich falschen Basis-URL wurde `sha256:197032f2f569ef2f7ee44b8f01e0fa8b82e435cae1f45c87aa332bcb58e94b45` gesperrt.
+Der wiederhergestellte Pod antwortete mit HTTP 200. Seine `imageID`
+`sha256:d1a01d547a5932a5a7da30945323415dacff9fbf6e077baec19f1dc012171f14` entsprach der OCI-Konfiguration von `rolling`.
+
+**Offen** bleiben ImageStream, Trigger, Rollback und Pod-`imageID` auf
+OpenShift, da kein Test-Namespace freigegeben ist. Der Caller nutzt
+`registry_only: true`. [Renovate](renovate.json) lief per CLI 45.41.3. Für dauerhaften Betrieb den
+Runner einbinden und den PR-Check auf `main` verpflichtend machen, bevor
+GitHub-Auto-Merge aktiviert wird. [Puppeteer 26](https://github.com/mbuechner/edm-validator/pull/16)
+bleibt zur Prüfung offen.
 
 ## Validierungsumfang
 
@@ -329,13 +375,13 @@ SPARQL steht als erster Tab beim Öffnen der Seite bereit.
 Abfrage liefert beim Museumsbeispiel den Titel **Tanzendes Bauernpaar** und
 funktioniert unabhängig davon, ob der Titel am Objekt oder an einem Proxy steht.
 
-SPARQL verwendet **Oxigraph 0.5.13** direkt für RDF/XML und Standard-SPARQL 1.1.
+SPARQL verwendet **Oxigraph 0.5.14** direkt für RDF/XML und Standard-SPARQL 1.1.
 Beim ersten Ausführen startet ein eigener Modul-Web-Worker und initialisiert
 WebAssembly einmal. Der Store bleibt im Worker erhalten; nur geändertes XML oder
 eine geänderte Dokument-Basis-IRI führen zu einem neuen RDF-Ladevorgang. Eine
 andere Abfrage überträgt das XML nicht erneut. Die bekannte Dokument-IRI (sonst
 die Seiten-URL) dient als Basis. Absolute `xml:base`-Angaben verarbeitet Oxigraph
-selbst. Relative und verschachtelte Angaben werden für Oxigraph 0.5.13 vor dem
+selbst. Relative und verschachtelte Angaben werden für Oxigraph 0.5.14 vor dem
 Laden im Worker zu absoluten Basis-IRIs aufgelöst, da dessen XML-Parser sie sonst
 ablehnt. Ein SAX-Parser ändert dabei gezielt nur die relativen Basisattribute,
 ohne XML-Literalinhalte umzuschreiben. Die gespeicherte Eingabe bleibt unverändert;
@@ -377,7 +423,7 @@ Datierungen und Abmessungen. Metadatenrechte werden anhand der ausgewählten
 Datensatz-ID zugeordnet; Rechte eines anderen Metadatensatzes werden nicht
 übernommen. Fehlende Angaben ergänzt die JSON-Ausgabe weiterhin mit `""`.
 
-ES-Modul und WASM werden aus dem npm-Paket `oxigraph@0.5.13` bezogen und beim Build
+ES-Modul und WASM werden aus dem npm-Paket `oxigraph@0.5.14` bezogen und beim Build
 mit beiden Lizenzen unter `target/frontend/vendor/oxigraph/` erzeugt. Das
 offizielle `web.js` wird bytegleich als `oxigraph.mjs` übernommen. Modul und WASM
 bleiben nebeneinander, damit der Browser die WASM-Datei relativ zum Modul lädt.
