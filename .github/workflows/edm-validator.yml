@@ -1,0 +1,39 @@
+name: edm-validator
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 8 * * *'
+      timezone: Europe/Berlin
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Optionaler historischer sha256-Digest für einen reinen Scan
+        type: string
+        required: false
+
+permissions: {}
+jobs:
+  edm-validator:
+    name: edm-validator
+    uses: mbuechner/digestwerk/.github/workflows/delivery.yml@56b281c21174a277294ab227e365f2c596605792
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      issues: write
+    with:
+      service: edm-validator
+      context: .
+      test_command: |
+        builder=$(awk '/^FROM / {print $2; exit}' Dockerfile)
+        docker run --rm --platform linux/amd64 -v "$PWD:/workspace" -w /workspace "$builder" mvn -B -ntp verify
+        export PATH="$PWD/target/node:$PATH"
+        node --test src/test/js/*.test.cjs
+      port: 8080
+      ready_path: /app/edm-validator/
+      app_purl: 'pkg:maven/eu.neverblink.jelly/jelly-jena@'
+      audit_digest: ${{ inputs.digest || '' }}
+      registry_only: true
